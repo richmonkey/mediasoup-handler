@@ -8,6 +8,8 @@ import {
 	type TransportOptions,
 	type CanProduceByKind,
 } from './Transport';
+import { SendTransport } from './SendTransport';
+import { RecvTransport } from './RecvTransport';
 import { type HandlerFactory } from './handlers/HandlerInterface';
 import { Chrome111 } from './handlers/Chrome111';
 import { Chrome74 } from './handlers/Chrome74';
@@ -472,7 +474,7 @@ export class Device {
 		iceTransportPolicy,
 		additionalSettings,
 		appData,
-	}: TransportOptions<TransportAppData>): Transport<TransportAppData> {
+	}: TransportOptions<TransportAppData>): SendTransport<TransportAppData> {
 		logger.debug('createSendTransport()');
 
 		return this.createTransport<TransportAppData>({
@@ -486,7 +488,7 @@ export class Device {
 			iceTransportPolicy,
 			additionalSettings,
 			appData,
-		});
+		}) as SendTransport<TransportAppData>;;
 	}
 
 	/**
@@ -505,7 +507,7 @@ export class Device {
 		iceTransportPolicy,
 		additionalSettings,
 		appData,
-	}: TransportOptions<TransportAppData>): Transport<TransportAppData> {
+	}: TransportOptions<TransportAppData>): RecvTransport<TransportAppData> {
 		logger.debug('createRecvTransport()');
 
 		return this.createTransport<TransportAppData>({
@@ -519,7 +521,7 @@ export class Device {
 			iceTransportPolicy,
 			additionalSettings,
 			appData,
-		});
+		}) as RecvTransport<TransportAppData>;
 	}
 
 	private createTransport<TransportAppData extends AppData>({
@@ -535,7 +537,7 @@ export class Device {
 		appData,
 	}: {
 		direction: 'send' | 'recv';
-	} & TransportOptions<TransportAppData>): Transport<TransportAppData> {
+	} & TransportOptions<TransportAppData>): SendTransport<TransportAppData>|RecvTransport<TransportAppData> {
 		if (!this._loaded) {
 			throw new InvalidStateError('not loaded');
 		} else if (typeof id !== 'string') {
@@ -552,26 +554,46 @@ export class Device {
 			throw new TypeError('if given, appData must be an object');
 		}
 
+		let transport: SendTransport<TransportAppData>|RecvTransport<TransportAppData>;
 		// Create a new Transport.
-		const transport: Transport<TransportAppData> = new Transport({
-			direction,
-			id,
-			iceParameters,
-			iceCandidates,
-			dtlsParameters,
-			sctpParameters,
-			iceServers,
-			iceTransportPolicy,
-			additionalSettings,
-			appData,
-			handlerFactory: this._handlerFactory,
-			getSendExtendedRtpCapabilities: this._getSendExtendedRtpCapabilities!,
-			recvRtpCapabilities: this._recvRtpCapabilities!,
-			canProduceByKind: this._canProduceByKind,
-		});
+		if (direction === "send") {
+			transport = new SendTransport<TransportAppData>({
+						direction,
+						id,
+						iceParameters,
+						iceCandidates,
+						dtlsParameters,
+						sctpParameters,
+						iceServers,
+						iceTransportPolicy,
+						additionalSettings,
+						appData,
+						handlerFactory: this._handlerFactory,
+						getSendExtendedRtpCapabilities: this._getSendExtendedRtpCapabilities!,
+						recvRtpCapabilities: this._recvRtpCapabilities!,
+						canProduceByKind: this._canProduceByKind,
+				});
+		} else {
+			transport = new RecvTransport<TransportAppData>({
+						direction,
+						id,
+						iceParameters,
+						iceCandidates,
+						dtlsParameters,
+						sctpParameters,
+						iceServers,
+						iceTransportPolicy,
+						additionalSettings,
+						appData,
+						handlerFactory: this._handlerFactory,
+						getSendExtendedRtpCapabilities: this._getSendExtendedRtpCapabilities!,
+						recvRtpCapabilities: this._recvRtpCapabilities!,
+						canProduceByKind: this._canProduceByKind,
+				});
+		}
 
 		// Emit observer event.
-		this._observer.safeEmit('newtransport', transport);
+		this._observer.safeEmit('newtransport', transport as any);
 
 		return transport;
 	}

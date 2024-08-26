@@ -1,4 +1,6 @@
 import debug from 'debug';
+import { Transport, SendTransport, RecvTransport } from './types';
+
 
 /**
  * Expose all types.
@@ -14,6 +16,8 @@ export const version = '__MEDIASOUP_CLIENT_VERSION__';
  * Expose Device class and device detector helpers.
  */
 export { Device, detectDevice, detectDeviceAsync } from './Device';
+
+export {Transport, SendTransport, RecvTransport};
 
 /**
  * Expose parseScalabilityMode() function.
