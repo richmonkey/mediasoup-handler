@@ -1,9 +1,7 @@
 export type * from './Device';
 export type * from './Transport';
-export type * from './Producer';
-export type * from './Consumer';
-export type * from './DataProducer';
-export type * from './DataConsumer';
+export type * from "./SendTransport";
+export type * from "./RecvTransport";
 export type * from './RtpParameters';
 export type * from './SctpParameters';
 export type * from './handlers/HandlerInterface';

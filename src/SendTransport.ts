@@ -29,14 +29,27 @@ export type ProducerCodecOptions = {
 
 export type ProducerOptions = {
 	track?: MediaStreamTrack;
+	streamId?: string;
 	encodings?: RtpEncodingParameters[];
 	codecOptions?: ProducerCodecOptions;
+	headerExtensionOptions?: ProducerHeaderExtensionOptions;
 	codec?: RtpCodecCapability;
 	stopTracks?: boolean;
 	disableTrackOnPause?: boolean;
 	zeroRtpOnPause?: boolean;
+	onRtpSender?: OnRtpSenderCallback;
 };
 
+/**
+ * Invoked synchronously immediately after a new RTCRtpSender is created.
+ * This allows for creating encoded streams in chromium browsers.
+ */
+export type OnRtpSenderCallback = (rtpSender: RTCRtpSender) => void;
+
+// https://mediasoup.org/documentation/v3/mediasoup-client/api/#HeaderExtensionOptions
+export type ProducerHeaderExtensionOptions = {
+	absCaptureTime?: boolean;
+};
 
 export type DataProducerOptions = {
 	ordered?: boolean;
@@ -53,12 +66,15 @@ export class SendTransport<TransportAppData extends AppData = AppData> extends T
 	 */
 	produce({
 		track,
+		streamId,
 		encodings,
 		codecOptions,
+		headerExtensionOptions,
 		codec,
 		stopTracks = true,
 		disableTrackOnPause = true,
 		zeroRtpOnPause = false,
+		onRtpSender,
 	}: ProducerOptions = {}
 	): Promise<HandlerSendResult> {
 		logger.debug('produce() [track:%o]', track);
@@ -82,18 +98,17 @@ export class SendTransport<TransportAppData extends AppData = AppData> extends T
 		// Enqueue command.
 		return this._awaitQueue.push(
 			async () => {
-				let normalizedEncodings;
+					let normalizedEncodings;
 
-				if (encodings && !Array.isArray(encodings)) {
-					throw TypeError('encodings must be an array');
-				}
-				else if (encodings && encodings.length === 0) {
-					normalizedEncodings = undefined;
-				}
-				else if (encodings) {
-					normalizedEncodings = encodings
-						.map((encoding: any) => {
-							const normalizedEncoding: any = { active: true };
+					if (encodings && !Array.isArray(encodings)) {
+						throw TypeError('encodings must be an array');
+					} else if (encodings?.length === 0) {
+						normalizedEncodings = undefined;
+					} else if (encodings) {
+						normalizedEncodings = encodings.map(encoding => {
+							const normalizedEncoding: RtpEncodingParameters = {
+								active: true,
+							};
 
 							if (encoding.active === false) {
 								normalizedEncoding.active = false;
@@ -105,7 +120,8 @@ export class SendTransport<TransportAppData extends AppData = AppData> extends T
 								normalizedEncoding.scalabilityMode = encoding.scalabilityMode;
 							}
 							if (typeof encoding.scaleResolutionDownBy === 'number') {
-								normalizedEncoding.scaleResolutionDownBy = encoding.scaleResolutionDownBy;
+								normalizedEncoding.scaleResolutionDownBy =
+									encoding.scaleResolutionDownBy;
 							}
 							if (typeof encoding.maxBitrate === 'number') {
 								normalizedEncoding.maxBitrate = encoding.maxBitrate;
@@ -125,19 +141,22 @@ export class SendTransport<TransportAppData extends AppData = AppData> extends T
 
 							return normalizedEncoding;
 						});
-				}
+					}
 
-				const { localId, rtpParameters, rtpSender } = await this._handler.send(
-					{
-						track,
-						encodings: normalizedEncodings,
-						codecOptions,
-						codec
-					});
+					const { localId, rtpParameters, rtpSender } =
+						await this._handler.send({
+							track,
+							streamId,
+							encodings: normalizedEncodings,
+							codecOptions,
+							headerExtensionOptions,
+							codec,
+							onRtpSender,
+						});
 
 				try {
 					// This will fill rtpParameters's missing fields with default values.
-					ortc.validateRtpParameters(rtpParameters);
+					ortc.validateAndNormalizeRtpParameters(rtpParameters);
 					return { localId, rtpParameters, rtpSender };
 				}
 				catch (error) {
@@ -191,20 +210,19 @@ export class SendTransport<TransportAppData extends AppData = AppData> extends T
 		// Enqueue command.
 		return this._awaitQueue.push(
 			async () => {
-				const {
-					dataChannel,
-					sctpStreamParameters
-				} = await this._handler.sendDataChannel(
-					{
-						ordered,
-						maxPacketLifeTime,
-						maxRetransmits,
-						label,
-						protocol
+				const { dataChannel, sctpStreamParameters } =
+					await this._handler.sendDataChannel({
+						sctpStreamParameters: {
+							ordered,
+							maxPacketLifeTime,
+							maxRetransmits,
+							label,
+							protocol,
+						},
 					});
 
 				// This will fill sctpStreamParameters's missing fields with default values.
-				ortc.validateSctpStreamParameters(sctpStreamParameters);
+				ortc.validateAndNormalizeSctpStreamParameters(sctpStreamParameters);
 
 				return {
 					dataChannel,

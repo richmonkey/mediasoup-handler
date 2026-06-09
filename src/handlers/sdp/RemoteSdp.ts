@@ -13,10 +13,12 @@ import type {
 	DtlsRole,
 	PlainRtpParameters,
 } from '../../Transport';
-import type { ProducerCodecOptions } from '../../Producer';
+import type { ProducerCodecOptions } from '../../SendTransport';
 import type { MediaKind, RtpParameters } from '../../RtpParameters';
 import type { SctpParameters } from '../../SctpParameters';
-import { version as mediasoupClientVersion } from '../../';
+//避免循环引用
+//import { version as mediasoupClientVersion } from '../../';
+const mediasoupClientVersion = '__MEDIASOUP_CLIENT_VERSION__';
 
 const DependencyDescriptorCodecs = ['av1', 'h264'];
 

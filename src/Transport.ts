@@ -1,26 +1,16 @@
 import { AwaitQueue } from 'awaitqueue';
 import { Logger } from './Logger';
 import { EnhancedEventEmitter } from './enhancedEvents';
-import { UnsupportedError, InvalidStateError } from './errors';
+import { InvalidStateError } from './errors';
 import * as utils from './utils';
-import * as ortc from './ortc';
 import {
 	type HandlerFactory,
-	HandlerInterface,
-	type HandlerReceiveOptions,
+	HandlerInterface
 } from './handlers/HandlerInterface';
-import { Producer, type ProducerOptions } from './Producer';
-import { Consumer, type ConsumerOptions } from './Consumer';
-import { DataProducer, type DataProducerOptions } from './DataProducer';
-import { DataConsumer, type DataConsumerOptions } from './DataConsumer';
 import type {
-	RtpCapabilities,
-	RtpParameters,
-	MediaKind,
-	RtpEncodingParameters,
-	ExtendedRtpCapabilities,
+	RtpCapabilities, ExtendedRtpCapabilities
 } from './RtpParameters';
-import type { SctpParameters, SctpStreamParameters } from './SctpParameters';
+import type { SctpParameters } from './SctpParameters';
 import type { AppData } from './types';
 
 const logger = new Logger('Transport');
@@ -167,21 +157,21 @@ export class Transport<
 	// Closed flag.
 	protected _closed = false;
 	// Direction.
-	private readonly _direction: 'send' | 'recv';
+	protected readonly _direction: 'send' | 'recv';
 	// Callback for sending Transports to request sending extended RTP capabilities
 	// on demand.
 	private _getSendExtendedRtpCapabilities: (
 		nativeRtpCapabilities: RtpCapabilities
 	) => ExtendedRtpCapabilities;
 	// Recv RTP capabilities.
-	private readonly _recvRtpCapabilities: RtpCapabilities;
+	protected readonly _recvRtpCapabilities: RtpCapabilities;
 	// Whether we can produce audio/video based on computed extended RTP
 	// capabilities.
-	private readonly _canProduceByKind: CanProduceByKind;
+	protected readonly _canProduceByKind: CanProduceByKind;
 	// SCTP max message size if enabled.
-	private readonly _maxSctpMessageSize?: number;
+	protected readonly _maxSctpMessageSize?: number;
 	// RTC handler isntance.
-	protected readonly _handler: HandlerInterface;
+	protected _handler!: HandlerInterface;
 	// Transport ICE gathering state.
 	private _iceGatheringState: IceGatheringState = 'new';
 	// Transport connection state.
@@ -243,23 +233,6 @@ export class Transport<
 		delete clonedAdditionalSettings.bundlePolicy;
 		delete clonedAdditionalSettings.rtcpMuxPolicy;
 
-		this._handler = handlerFactory.factory({
-			direction,
-			iceParameters,
-			iceCandidates,
-			dtlsParameters,
-			sctpParameters,
-			iceServers,
-			iceTransportPolicy,
-			additionalSettings: clonedAdditionalSettings,
-			getSendExtendedRtpCapabilities: this._getSendExtendedRtpCapabilities,
-		});
-
-		this._appData = appData ?? ({} as TransportAppData);
-
-		this.handleHandler();
-
-        this._appData = appData || {} as TransportAppData;
 		const stdECDSACertificate = {
             name: "ECDSA",
             namedCurve: "P-256",
@@ -267,23 +240,25 @@ export class Transport<
         
 		this._runPromise = RTCPeerConnection.generateCertificate(stdECDSACertificate)
             .then((certificate) => {
+				logger.debug("generate certificate success");
                 this._certificate = certificate;
                 clonedAdditionalSettings.certificates = [certificate];
-                this._handler.run(
-                    {
-                        direction,
-                        iceParameters,
-                        iceCandidates,
-                        dtlsParameters,
-                        sctpParameters,
-                        iceServers,
-                        iceTransportPolicy,
-                        additionalSettings: clonedAdditionalSettings,
-                        proprietaryConstraints,
-                        extendedRtpCapabilities
-                    });
-				logger.debug("generate certificate success");
+
+				this._handler = handlerFactory.factory({
+					direction,
+					iceParameters,
+					iceCandidates,
+					dtlsParameters,
+					sctpParameters,
+					iceServers,
+					iceTransportPolicy,
+					additionalSettings: clonedAdditionalSettings,
+					getSendExtendedRtpCapabilities: this._getSendExtendedRtpCapabilities,
+				});
+				this.handleHandler();
             });
+		this._appData = appData ?? ({} as TransportAppData);
+
 	}
 
 	async run() {

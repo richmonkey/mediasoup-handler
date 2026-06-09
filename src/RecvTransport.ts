@@ -31,7 +31,14 @@ export type ConsumerOptions =
 		kind?: 'audio' | 'video';
 		rtpParameters: RtpParameters;
 		streamId?: string;
+		onRtpReceiver?: OnRtpReceiverCallback;		
 	};
+
+/**
+ * Invoked synchronously immediately after a new RTCRtpReceiver is created.
+ * This allows for creating encoded streams in chromium browsers.
+ */
+export type OnRtpReceiverCallback = (rtpReceiver: RTCRtpReceiver) => void;
 
 
 export class RecvTransport<TransportAppData extends AppData = AppData> extends Transport<TransportAppData> {
@@ -47,6 +54,7 @@ export class RecvTransport<TransportAppData extends AppData = AppData> extends T
 		kind,
 		rtpParameters,
 		streamId,
+		onRtpReceiver,		
 	}: ConsumerOptions): Promise<HandlerReceiveResult> {
 		logger.debug('consume()');
 
@@ -68,9 +76,14 @@ export class RecvTransport<TransportAppData extends AppData = AppData> extends T
 			throw new TypeError(`invalid kind '${kind}'`);
 		}
 
+		// Clone given RTP parameters to not modify input data.
+		const clonedRtpParameters = utils.clone<RtpParameters>(rtpParameters);
+
 		// Ensure the device can consume it.
 		const canConsume = ortc.canReceive(
-			rtpParameters, this._extendedRtpCapabilities);
+			clonedRtpParameters,
+			this._recvRtpCapabilities
+		);
 
 		if (!canConsume) {
 			throw new UnsupportedError('cannot consume this Producer');
@@ -88,12 +101,13 @@ export class RecvTransport<TransportAppData extends AppData = AppData> extends T
 						trackId: id!,
 						kind: kind as MediaKind,
 						rtpParameters,
-						streamId
+						streamId,
+						onRtpReceiver,
 					}
 				];
 
 				const results = await this._handler.receive(optionsList);
-				var recvResult: HandlerReceiveResult = results[0];
+				var recvResult: HandlerReceiveResult = results[0]!;
 
 				// If this is the first video Consumer and the Consumer for RTP probation
 				// has not yet been created, it's time to create it.
@@ -159,20 +173,21 @@ export class RecvTransport<TransportAppData extends AppData = AppData> extends T
 			throw new TypeError('missing dataProducerId');
 		}
 
+		// Clone given SCTP stream parameters to not modify input data.
+		const clonedSctpStreamParameters = utils.clone(sctpStreamParameters);
+
 		// This may throw.
-		ortc.validateSctpStreamParameters(sctpStreamParameters);
+		ortc.validateAndNormalizeSctpStreamParameters(clonedSctpStreamParameters);
 
 		// Enqueue command.
 		return this._awaitQueue.push(
 			async () => {
-				const {
-					dataChannel
-				} = await this._handler.receiveDataChannel(
-					{
-						sctpStreamParameters,
-						label,
-						protocol
-					});
+				const { dataChannel } = await this._handler.receiveDataChannel({
+					maxMessageSize: this._maxSctpMessageSize!,
+					sctpStreamParameters: clonedSctpStreamParameters,
+					label,
+					protocol,
+				});
 				return { dataChannel };
 			},
 			'transport.consumeData()');
