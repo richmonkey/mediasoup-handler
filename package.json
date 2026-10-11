@@ -61,7 +61,6 @@
 	],
 	"scripts": {
 		"prepare": "node npm-scripts.mjs prepare",
-		"postinstall": "node npm-scripts.mjs typescript:build",
 		"typescript:build": "node npm-scripts.mjs typescript:build",
 		"typescript:watch": "node npm-scripts.mjs typescript:watch",
 		"lint": "node npm-scripts.mjs lint",
